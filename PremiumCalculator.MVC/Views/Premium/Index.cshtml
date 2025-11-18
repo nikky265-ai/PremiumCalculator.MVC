@@ -1,6 +1,160 @@
-﻿@*
-    For more information on enabling MVC for empty projects, visit https://go.microsoft.com/fwlink/?LinkID=397860
-*@
+﻿@model PremiumCalculator.MVC.Models.MemberViewModel
 @{
-    ViewData["Title"] = "Premium Calculator";
+    ViewData["Title"] = "Calculate Premium";
+    var occupations = ViewBag.Occupations as IEnumerable<PremiumCalculator.MVC.Models.OccupationDefinition>;
+}
+
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h3 class="card-title mb-3">Monthly Premium Calculator</h3>
+                <p class="text-muted small-muted mb-4">Fill the details below and the monthly premium will be calculated using the occupation rating factors.</p>
+
+                <form id="premiumForm" novalidate>
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label">Full name</label>
+                            <input type="text" id="name" class="form-control" required />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Age (next birthday)</label>
+                            <input type="number" id="age" class="form-control" min="0" max="150" required />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Date of Birth (MM/YYYY)</label>
+                            <input type="text" id="dob" class="form-control" placeholder="MM/YYYY" pattern="(0[1-9]|1[0-2])\/\d{4}" required />
+                        </div>
+
+                        <div class="col-md-8">
+                            <label class="form-label">Usual Occupation</label>
+                            <select id="occupation" class="form-select" required>
+                                <option value="">-- select occupation --</option>
+                                @foreach (var o in occupations)
+                                {
+                                    <option value="@o.Occupation">@o.Occupation (@o.Rating - factor @o.Factor)</option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Death Sum Insured</label>
+                            <input type="number" id="sum" class="form-control" min="0.01" step="0.01" required />
+                        </div>
+
+                        <div class="col-12 d-flex gap-2 align-items-center">
+                            <button type="submit" class="btn btn-primary">Calculate</button>
+                            <button type="button" id="resetBtn" class="btn btn-outline-secondary">Reset</button>
+                            <div id="validation" class="text-danger ms-3"></div>
+                        </div>
+                    </div>
+                </form>
+
+                <div id="result" class="mt-4" style="display:none;">
+                    <div class="result-box d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="mb-1">Monthly Premium</h5>
+                            <div id="resultContent" class="fs-4 fw-bold"></div>
+                            <div id="resultMeta" class="small-muted mt-1"></div>
+                        </div>
+                        <div>
+                            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="#0d6efd" class="bi bi-currency-dollar" viewBox="0 0 16 16">
+                                <path d="M8.5 0a.5.5 0 0 1 .5.5V1h1a1 1 0 0 1 1 1v1h-1V2H7v1H6V2a1 1 0 0 1 1-1h1V.5a.5.5 0 0 1 .5-.5zM6 4h4v1H6V4z" />
+                                <path d="M7 7.5C7 6.7 7.7 6 8.5 6h.5a.5.5 0 0 0 0-1h-.5A1.5 1.5 0 0 0 7 6.5v1a1 1 0 0 0 1 1h1v1H8a1 1 0 1 0 0 2h.5a1.5 1.5 0 0 0 0-3H8v-1h.5C9.3 7.5 10 6.8 10 6v-.5a.5.5 0 0 0-1 0V6h-.5A1.5 1.5 0 0 0 7 7.5v1z" />
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+            <div class="card-footer text-muted small">
+                Formula used: <code>Monthly Premium = ((DeathSumInsured * OccupationFactor * Age) / 1000) * 12</code>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // endpoint for AJAX (same controller route as provided earlier)
+        const calculateUrl = '@Url.Action("Calculate", "Premium")';
+
+        async function calculatePremium(payload) {
+            const res = await fetch(calculateUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(()=>({ message: 'Server Error' }));
+                throw err;
+            }
+            return res.json();
+        }
+
+        document.getElementById('premiumForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            document.getElementById('validation').textContent = '';
+
+            const payload = {
+                name: document.getElementById('name').value.trim(),
+                ageNextBirthday: Number(document.getElementById('age').value),
+                dateOfBirth: document.getElementById('dob').value.trim(),
+                usualOccupation: document.getElementById('occupation').value,
+                deathSumInsured: Number(document.getElementById('sum').value)
+            };
+
+            // basic client validation
+            if (!payload.name || !payload.ageNextBirthday || !payload.dateOfBirth || !payload.usualOccupation || !payload.deathSumInsured) {
+                document.getElementById('validation').textContent = 'All fields are required.';
+                return;
+            }
+
+            try {
+                const result = await calculatePremium(payload);
+                document.getElementById('resultContent').textContent = result.monthlyPremium.toFixed(2);
+                document.getElementById('resultMeta').textContent = `Factor: ${result.occupationFactor} · Age: ${result.ageNextBirthday} · Sum insured: ${result.deathSumInsured}`;
+                document.getElementById('result').style.display = 'block';
+            } catch (err) {
+                if (err && err.errors) {
+                    const first = Object.values(err.errors)[0];
+                    document.getElementById('validation').textContent = Array.isArray(first) ? first[0] : JSON.stringify(err);
+                } else {
+                    document.getElementById('validation').textContent = err?.error || err?.message || JSON.stringify(err);
+                }
+                document.getElementById('result').style.display = 'none';
+            }
+        });
+
+        // Recalculate on occupation change if other fields present
+        document.getElementById('occupation').addEventListener('change', async () => {
+            const name = document.getElementById('name').value.trim();
+            const age = Number(document.getElementById('age').value);
+            const dob = document.getElementById('dob').value.trim();
+            const occ = document.getElementById('occupation').value;
+            const sum = Number(document.getElementById('sum').value);
+
+            if (!name || !age || !dob || !occ || !sum) return;
+
+            try {
+                const result = await calculatePremium({ name, ageNextBirthday: age, dateOfBirth: dob, usualOccupation: occ, deathSumInsured: sum });
+                document.getElementById('resultContent').textContent = result.monthlyPremium.toFixed(2);
+                document.getElementById('resultMeta').textContent = `Factor: ${result.occupationFactor} · Age: ${result.ageNextBirthday} · Sum insured: ${result.deathSumInsured}`;
+                document.getElementById('result').style.display = 'block';
+                document.getElementById('validation').textContent = '';
+            } catch (err) {
+                document.getElementById('validation').textContent = err?.error || err?.message || JSON.stringify(err);
+                document.getElementById('result').style.display = 'none';
+            }
+        });
+
+        // Reset button
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            document.getElementById('premiumForm').reset();
+            document.getElementById('result').style.display = 'none';
+            document.getElementById('validation').textContent = '';
+        });
+    </script>
 }
