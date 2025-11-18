@@ -1,7 +1,13 @@
+using PremiumCalculator.MVC.Services;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddControllersWithViews();
+
+// Register services
+builder.Services.AddSingleton<IOccupationService, OccupationService>();
+builder.Services.AddSingleton<IPremiumCalculator, PremiumCalculatorService>();
 
 var app = builder.Build();
 
